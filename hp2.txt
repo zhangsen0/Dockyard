@@ -1,0 +1,23 @@
+HTTP/1.1 200 Connection established
+
+HTTP/1.1 200 OK
+Date: Wed, 02 Dec 2026 08:34:05 GMT
+Content-Type: application/vnd.oci.image.index.v1+json
+Content-Length: 6688
+Connection: keep-alive
+CF-Ray: a638fd8a9a508f06-TPE
+CF-Cache-Status: DYNAMIC
+ETag: "sha256:261d8cb462e9e7dba34577fd5e443220b1d9cc650157958bbab4523a5c5124e2"
+Server: cloudflare
+Strict-Transport-Security: max-age=31536000
+docker-content-digest: sha256:261d8cb462e9e7dba34577fd5e443220b1d9cc650157958bbab4523a5c5124e2
+docker-distribution-api-version: registry/2.0
+docker-ratelimit-source: zhangsen6539
+ratelimit-limit: 200;w=3600
+ratelimit-remaining: 191;w=3600
+x-ratelimit-limit: 200;w=3600
+x-ratelimit-remaining: 191;w=3600
+Report-To: {"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=BskL%2BrkKCFCuW6tscS%2BuIro77HZN2OLX5VMgBsPxtmUCcEBSlBAZjd2arMCleXzpKiIFGL542hhYnh0c2ybTt6hNppxHEgTIWUJXnignW%2BI5GA4v8oDMbVMj3qwWfyEGpsstzFKf"}]}
+Nel: {"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}
+alt-svc: h3=":443"; ma=86400
+

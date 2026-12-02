@@ -3,5 +3,9 @@ main = "dist/worker.js"
 compatibility_date = "2025-01-01"
 workers_dev = true
 
+# 首页伪装：nginx = 显示 nginx 默认页
+[vars]
+URL = "nginx"
+
 [observability]
 enabled = true
