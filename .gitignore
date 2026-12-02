@@ -1,0 +1,8 @@
+node_modules/
+.wrangler/
+.dev.vars
+*.log
+
+# 测试期自动生成的副本
+test/a.mjs
+test/b.mjs
