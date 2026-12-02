@@ -7,6 +7,24 @@ const auth_url = 'https://auth.docker.io';
 
 let 屏蔽爬虫UA = ['netcraft'];
 
+// 上游凭据：优先用客户端自带的 Basic（docker login 到本服务），
+// 其次用 Worker 变量里的 Docker Hub 账号，用于把匿名额度换成登录额度
+function 取上游凭据(request, env) {
+	const hdr = request.headers.get('Authorization') || '';
+	if (/^basic\s/i.test(hdr)) return hdr;
+	const 账号 = env && (env.DOCKER_USER || env.docker_user);
+	const 口令 = env && (env.DOCKER_PASS || env.docker_pass);
+	if (账号 && 口令) {
+		try {
+			return 'Basic ' + btoa(账号 + ':' + 口令);
+		} catch (err) {
+			console.error('凭据编码失败', err);
+			return '';
+		}
+	}
+	return '';
+}
+
 // 根据主机名选择对应的上游地址
 function routeByHosts(host) {
 	// 定义路由表
@@ -496,6 +514,7 @@ export default {
 
 		// 处理token请求
 		if (url.pathname.includes('/token')) {
+			const 上游凭据 = 取上游凭据(request, env);
 			let token_parameter = {
 				headers: {
 					'Host': 'auth.docker.io',
@@ -507,6 +526,7 @@ export default {
 					'Cache-Control': 'max-age=0'
 				}
 			};
+			if (上游凭据) token_parameter.headers['Authorization'] = 上游凭据;
 			let token_url = auth_url + url.pathname + url.search;
 			return fetch(new Request(token_url, request), token_parameter);
 		}
@@ -535,19 +555,25 @@ export default {
 				repo = v2Match[1];
 			}
 			if (repo) {
-				const tokenUrl = `${auth_url}/token?service=registry.docker.io&scope=repository:${repo}:pull`;
-				const tokenRes = await fetch(tokenUrl, {
-					headers: {
+				// 客户端已带 Bearer（docker login 到本服务）时直接透传，不再换匿名 token
+				const 客户端凭据 = request.headers.get('Authorization') || '';
+				let 授权头 = /^bearer\s/i.test(客户端凭据) ? 客户端凭据 : '';
+				if (!授权头) {
+					const tokenUrl = `${auth_url}/token?service=registry.docker.io&scope=repository:${repo}:pull`;
+					const tokenHeaders = {
 						'User-Agent': getReqHeader("User-Agent"),
 						'Accept': getReqHeader("Accept"),
 						'Accept-Language': getReqHeader("Accept-Language"),
 						'Accept-Encoding': getReqHeader("Accept-Encoding"),
 						'Connection': 'keep-alive',
 						'Cache-Control': 'max-age=0'
-					}
-				});
-				const tokenData = await tokenRes.json();
-				const token = tokenData.token;
+					};
+					const 上游凭据 = 取上游凭据(request, env);
+					if (上游凭据) tokenHeaders['Authorization'] = 上游凭据;
+					const tokenRes = await fetch(tokenUrl, { headers: tokenHeaders });
+					const tokenData = await tokenRes.json();
+					授权头 = `Bearer ${tokenData.token}`;
+				}
 				let parameter = {
 					headers: {
 						'Host': hub_host,
@@ -557,7 +583,7 @@ export default {
 						'Accept-Encoding': getReqHeader("Accept-Encoding"),
 						'Connection': 'keep-alive',
 						'Cache-Control': 'max-age=0',
-						'Authorization': `Bearer ${token}`
+						'Authorization': 授权头
 					},
 					cacheTtl: 3600
 				};

@@ -12,7 +12,8 @@ const B = (await import("./b.mjs?1")).default;
 const log = [];
 function stub(tag) {
   globalThis.fetch = async (input, init) => {
-    const req = input instanceof Request ? input : new Request(String(input), init || {});
+    let req;
+    try { req = new Request(input, init || {}); } catch { req = input instanceof Request ? input.clone() : new Request(String(input)); }
     const h = {};
     for (const [k, v] of req.headers) h[k.toLowerCase()] = v;
     let body = null;
@@ -66,6 +67,10 @@ const CASES = [
   ["amz", "https://docker.example.com/v2/library/x/manifests/y", { "user-agent": "aws-cli/2", "x-amz-content-sha256": "SHA256HASH" }, {}],
   ["auth-passthru", "https://docker.example.com/v2/library/x/manifests/y", { "user-agent": "docker/24", authorization: "Basic abc" }, {}],
   ["preflight", "https://docker.example.com/v2/redirect-me", { "user-agent": "docker/24", "access-control-request-headers": "x" }, {}, "OPTIONS"],
+  ["bearer-passthru", "https://docker.example.com/v2/library/x/manifests/y", { "user-agent": "docker/24", authorization: "Bearer CLIENT-TOKEN" }, {}],
+  ["basic-token", "https://docker.example.com/token?service=registry.docker.io&scope=repository:library/x:pull", { "user-agent": "docker/24", authorization: "Basic dXNlcjpwYXNz" }, {}],
+  ["env-creds", "https://docker.example.com/v2/library/x/blobs/sha256:abc", { "user-agent": "docker/24" }, { DOCKER_USER: "hubuser", DOCKER_PASS: "hubpass" }],
+  ["env-creds-token", "https://docker.example.com/token?service=registry.docker.io&scope=repository:library/x:pull", { "user-agent": "docker/24" }, { DOCKER_USER: "hubuser", DOCKER_PASS: "hubpass" }],
 ];
 
 async function run(mod, tag) {
@@ -92,8 +97,9 @@ const ra = await run(A, "A");
 const rb = await run(B, "B");
 const na = ra.out.map((x) => JSON.stringify(x));
 const nb = rb.out.map((x) => JSON.stringify(x));
-const ca = ra.calls.map((c) => JSON.stringify([c.url, c.method, c.body]));
-const cb = rb.calls.map((c) => JSON.stringify([c.url, c.method, c.body]));
+const sig = (c) => JSON.stringify([c.url, c.method, c.body, c.headers.authorization || "", c.headers.host || ""]);
+const ca = ra.calls.map(sig);
+const cb = rb.calls.map(sig);
 
 let fail = 0;
 for (let i = 0; i < CASES.length; i++) {

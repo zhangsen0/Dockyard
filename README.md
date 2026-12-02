@@ -91,14 +91,36 @@ sudo systemctl daemon-reload && sudo systemctl restart docker
 | `URL` | 首页跳转地址；填 `nginx` 则显示 nginx 默认页 |
 | `URL302` | 首页 302 跳转地址 |
 | `UA` | 额外拦截的爬虫 UA，空格或逗号分隔（默认已含 `netcraft`） |
+| `DOCKER_USER` | Docker Hub 用户名，用登录额度替代匿名额度 |
+| `DOCKER_PASS` | Docker Hub 密码或 Access Token（推荐 Token） |
+
+### 关于 Docker Hub 限流
+
+匿名拉取按**出口 IP** 计额（100 次/小时）。Cloudflare Workers 的出口 IPv6 被 Docker Hub 聚合成同一个配额桶，所以匿名额度基本常年为 0，会返回：
+
+```json
+{"errors":[{"code":"TOOMANYREQUESTS","message":"You have reached your unauthenticated pull rate limit."}]}
+```
+
+解决办法是走认证，两种都支持：
+
+1. **Worker 变量（推荐）** —— 配了 `DOCKER_USER` / `DOCKER_PASS` 后，Worker 换 token 时自动带上 Basic，所有客户端（含 `registry-mirrors` 和 containerd）透明生效，额度提升到 200 次/6 小时。
+   ```shell
+   npx wrangler secret put DOCKER_USER
+   npx wrangler secret put DOCKER_PASS
+   ```
+2. **客户端登录** —— `docker login dockyard.example.com`，Worker 会把你的 Basic 透传给 `auth.docker.io`，并用签发的 Bearer 直连上游。只对 `docker pull dockyard.example.com/...` 这种写法有效，`registry-mirrors` 模式不会带凭据。
+
+判断当前是否已认证，看响应头 `docker-ratelimit-source`：显示具体 IPv4 说明走了登录额度；显示 `2a06:98c0:...` 这类 IPv6 前缀说明还是匿名。
 
 ## 🧪 测试
 
 ```shell
 node test/parity.mjs   # 明文版与混淆版逐请求比对
+node test/auth.mjs     # 认证分支断言
 ```
 
-覆盖首页、伪装页、`/v1/*`、`/v2/*`、token、重定向、预检、UA 拦截、主机分流等 25 组用例，要求响应与出站请求完全一致。
+`parity` 覆盖首页、伪装页、`/v1/*`、`/v2/*`、token、重定向、预检、UA 拦截、主机分流、Bearer 透传、Basic 换票等 29 组用例，要求响应与出站请求（含 Authorization / Host）完全一致。
 
 ## 📝 关于混淆版
 

@@ -450,6 +450,8 @@ export default {
           "Cache-Control": "max-age=0",
         },
       };
+      const 凭据 = 取上游凭据(request, env);
+      if (凭据) t.headers.Authorization = 凭据;
       return fetch(new Request(认证源 + u.pathname + u.search, request), t);
     }
     if (
@@ -470,18 +472,26 @@ export default {
       const m = u.pathname.match(/^\/v2\/(.+?)(?:\/(manifests|blobs|tags)\/)/);
       if (m) 仓库名 = m[1];
       if (仓库名) {
-        const tr = await fetch(认证源 + "/token?service=registry." + _D + ".io&scope=repository:" + 仓库名 + ":pull", {
-          headers: {
-            "User-Agent": 取头("User-Agent"),
-            Accept: 取头("Accept"),
-            "Accept-Language": 取头("Accept-Language"),
-            "Accept-Encoding": 取头("Accept-Encoding"),
-            Connection: "keep-alive",
-            "Cache-Control": "max-age=0",
-          },
-        });
-        const td = await tr.json(),
-          tk = td.token;
+        const 客户端凭据 = request.headers.get("Authorization") || "";
+        let 授权头 = /^bearer\s/i.test(客户端凭据) ? 客户端凭据 : "";
+        if (!授权头) {
+          const 换票头 = {
+              "User-Agent": 取头("User-Agent"),
+              Accept: 取头("Accept"),
+              "Accept-Language": 取头("Accept-Language"),
+              "Accept-Encoding": 取头("Accept-Encoding"),
+              Connection: "keep-alive",
+              "Cache-Control": "max-age=0",
+            },
+            上游凭据 = 取上游凭据(request, env);
+          if (上游凭据) 换票头.Authorization = 上游凭据;
+          const tr = await fetch(
+            认证源 + "/token?service=registry." + _D + ".io&scope=repository:" + 仓库名 + ":pull",
+            { headers: 换票头 },
+          );
+          const td = await tr.json();
+          授权头 = "Bearer " + td.token;
+        }
         let 参数 = {
           headers: {
             Host: 默认上游,
@@ -491,7 +501,7 @@ export default {
             "Accept-Encoding": 取头("Accept-Encoding"),
             Connection: "keep-alive",
             "Cache-Control": "max-age=0",
-            Authorization: "Bearer " + tk,
+            Authorization: 授权头,
           },
           cacheTtl: 3600,
         };
@@ -567,4 +577,19 @@ async function 切分名单(t) {
   if ("," == e.charAt(0)) e = e.slice(1);
   if ("," == e.charAt(e.length - 1)) e = e.slice(0, e.length - 1);
   return e.split(",");
+}
+///////////////////////////////////////////////////////上游凭据///////////////////////////////////////////////
+function 取上游凭据(request, env) {
+  const h = request.headers.get("Authorization") || "";
+  if (/^basic\s/i.test(h)) return h;
+  const 账号 = env && (env.DOCKER_USER || env.docker_user),
+    口令 = env && (env.DOCKER_PASS || env.docker_pass);
+  if (账号 && 口令) {
+    try {
+      return "Basic " + btoa(账号 + ":" + 口令);
+    } catch (n) {
+      return "";
+    }
+  }
+  return "";
 }
